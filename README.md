@@ -1,5 +1,9 @@
 # AgroTrace · Control de cupos de café y análisis con SQL
 
+Demo pública con datos ficticios, una API en Django y consultas SQL reproducibles en SQLite.
+
+[Ver consultas SQL](analytics_queries.sql) · [Leer la bitácora](docs/bitacora.md) · [Probar la API en local](#probar-en-local)
+
 En mi trabajo con AgroTrace me surgió una pregunta sobre el acopio de café. Si el total recibido todavía está por debajo del cupo de la campaña, ¿puede haber un productor que ya se pasó de su límite?
 
 Para probarlo preparé un ejemplo con tres productores y cinco entregas ficticias. Primero sumé los kilos de toda la campaña. Se recibieron 2.025 kg de los 2.300 kg previstos. El saldo neto era de 275 kg. Después hice la misma cuenta para cada productor.
