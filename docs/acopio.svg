@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="272" viewBox="0 0 880 272" role="img" aria-labelledby="title desc">
+  <title id="title">Café recibido por productor en la campaña de ejemplo</title>
+  <desc id="desc">De 2.300 kg de cupo se recibieron 2.025 kg. P-001 aún tiene 400 kg de cupo, P-002 llegó al límite y P-003 se pasó por 125 kg.</desc>
+  <rect width="880" height="272" rx="14" fill="#f5f7f3"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#173a35">
+    <text x="26" y="36" font-size="22" font-weight="700">Café recibido frente al cupo individual</text>
+    <text x="852" y="35" text-anchor="end" font-size="15">Campaña de ejemplo · 2026</text>
+    <g font-size="15" fill="#425b58">
+      <rect x="27" y="57" width="15" height="12" rx="2" fill="#16776a"/>
+      <text x="50" y="69">Dentro del cupo</text>
+      <rect x="203" y="57" width="15" height="12" rx="2" fill="#cfdbd6"/>
+      <text x="226" y="69">Sin usar</text>
+      <rect x="321" y="57" width="15" height="12" rx="2" fill="#bc4c17"/>
+      <text x="344" y="69">Exceso</text>
+      <text x="674" y="69" text-anchor="end">Recibido / cupo (kg)</text>
+      <text x="852" y="69" text-anchor="end">Saldo (kg)</text>
+    </g>
+    <path d="M26 85H854 M26 140H854 M26 195H854" stroke="#d4dfdb"/>
+    <g font-size="18">
+      <g transform="translate(0 113)">
+        <text x="26" y="6" font-weight="700">P-001</text>
+        <rect x="119" y="-11" width="400" height="22" fill="#cfdbd6"/>
+        <rect x="119" y="-11" width="240" height="22" fill="#16776a"/>
+        <text x="674" y="6" text-anchor="end">600 / 1.000</text>
+        <text x="852" y="6" text-anchor="end" fill="#173a35" font-weight="700">+400 · Disponible</text>
+      </g>
+      <g transform="translate(0 168)">
+        <text x="26" y="6" font-weight="700">P-002</text>
+        <rect x="119" y="-11" width="320" height="22" fill="#cfdbd6"/>
+        <rect x="119" y="-11" width="320" height="22" fill="#16776a"/>
+        <text x="674" y="6" text-anchor="end">800 / 800</text>
+        <text x="852" y="6" text-anchor="end" fill="#173a35" font-weight="700">0 · Al límite</text>
+      </g>
+      <g transform="translate(0 223)">
+        <text x="26" y="6" font-weight="700">P-003</text>
+        <rect x="119" y="-11" width="200" height="22" fill="#cfdbd6"/>
+        <rect x="119" y="-11" width="200" height="22" fill="#16776a"/>
+        <rect x="319" y="-11" width="50" height="22" fill="#bc4c17"/>
+        <text x="674" y="6" text-anchor="end">625 / 500</text>
+        <text x="852" y="6" text-anchor="end" fill="#a53c10" font-weight="700">−125 · Exceso</text>
+      </g>
+    </g>
+  </g>
+</svg>

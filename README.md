@@ -1,25 +1,148 @@
-# AgroTrace · Demo de backend y datos
+# AgroTrace · Control de cupos de café y análisis con SQL
 
-[![Pruebas de regresión](https://github.com/Aquilesmar/AgroTrace-DB-Architecture/actions/workflows/regresion.yml/badge.svg?branch=main)](https://github.com/Aquilesmar/AgroTrace-DB-Architecture/actions/workflows/regresion.yml)
+En mi trabajo con AgroTrace me surgió una pregunta sobre el acopio de café. Si el total recibido todavía está por debajo del cupo de la campaña, ¿puede haber un productor que ya se pasó de su límite?
 
-**¿Qué productores de una campaña superaron su cupo de acopio y por cuántos kilos?** Armé esta demo pública a partir de esa pregunta operativa de mi trabajo con AgroTrace. La API usa Django y SQLite y se puede probar en local con datos ficticios.
+Para probarlo preparé un ejemplo con tres productores y cinco entregas ficticias. Primero sumé los kilos de toda la campaña. Se recibieron 2.025 kg de los 2.300 kg previstos. El saldo neto era de 275 kg. Después hice la misma cuenta para cada productor.
 
-Me interesaba mostrar qué se pierde cuando un sistema recorta un saldo negativo a cero. En la [revisión técnica](docs/bitacora.md) explico la decisión con un caso de 125 kg de exceso, cómo lo cubre la prueba de regresión y qué pasa si falla Gemini.
+![Café recibido frente al cupo individual. P-001 entregó 600 de 1.000 kg, P-002 entregó 800 de 800 kg y P-003 entregó 625 de 500 kg.](docs/acopio.svg)
 
-## Flujo
+P-003 entregó 300 kg y después otros 325 kg. Con un cupo de 500 kg, su saldo quedó en −125 kg. Si lo hubiera dejado en cero, habría quedado igual que P-002, que entregó justo lo previsto.
 
-```mermaid
-flowchart LR
-    A["GET acopio de una campaña"] --> B["Django consulta cupos y entregas en SQLite"]
-    B --> C["Calcula saldos y detecta desvíos"]
-    C --> D["Responde con indicadores y detalle por productor"]
-    C -->|explicar=1| E["Resumen agregado al simulador o a Gemini"]
-    E -->|Texto o no disponible| D
+Por eso calculé el saldo por productor dentro de cada campaña y conservé los valores negativos. Así puedo identificar qué entregas revisaría primero y por cuántos kilos se superó el cupo. Los 400 kg que le quedan a P-001 no compensan el exceso de P-003.
+
+## Tres preguntas que resolví con SQL
+
+Para estudiar los predios usé una segunda base de ejemplo en SQLite, separada de la de acopio. Quería ver cómo cambiaba la respuesta según qué registros contaba y en qué momento los filtraba.
+
+### ¿Qué predios revisaría al cierre de la campaña?
+
+En abril de 2026, la auditoría del Predio Demo A registró uso de insumos prohibidos. En junio, la siguiente auditoría ya no lo registró. Si buscaba primero las auditorías con esa observación, el predio seguía apareciendo por el registro de abril.
+
+Elegí primero la última auditoría de cada predio en la campaña con ROW_NUMBER. Después busqué cuáles figuraban como orgánicos y registraban uso de insumos prohibidos. En 2026 solo quedó el Predio Demo B. En 2025 aparece el C.
+
+### ¿Cuántos productores y hectáreas tienen el indicador EUDR marcado?
+
+Al unir productores, predios y parcelas, encontré tres filas en Norte. Las tres parcelas pertenecen a la misma persona. Usé COUNT(DISTINCT) para contarla una sola vez y sumé las hectáreas de cada parcela.
+
+| Departamento | Productores distintos | Superficie |
+| --- | ---: | ---: |
+| Norte | 1 | 15 ha |
+| Sur | 1 | 6 ha |
+
+El indicador es ficticio. La consulta solo resume lo que figura en la base y no acredita cumplimiento normativo.
+
+### ¿A qué altitud se cultiva cada variedad?
+
+Una parcela de 8 ha tiene 6 ha de Caturra y 2 ha de Bourbon. Para evitar contar las 8 ha dos veces, sumé la superficie asignada a cada variedad. Tomé las parcelas con altitud conocida y usé HAVING para quedarme con las variedades que superan las 5 ha.
+
+| Variedad | Superficie con altitud conocida | Altitud media por parcela |
+| --- | ---: | ---: |
+| Bourbon | 6 ha | 1.700 m |
+| Caturra | 9 ha | 1.600 m |
+| Typica | 6 ha | 1.300 m |
+
+Cada parcela pesa igual en el promedio. Para Typica quedaron fuera 10 ha sin dato de altitud. Por eso las 6 ha de la tabla representan solo la parte que pude comparar.
+
+## Cómo probar las consultas
+
+Desde la raíz del repositorio alcanza con tener Python instalado. Cada comando carga los datos ficticios de analytics_example.sql en memoria, ejecuta una consulta de analytics_queries.sql y muestra el SQL junto con el resultado.
+
+```bash
+python consultas_demo.py riesgo --campana 2026
+python consultas_demo.py riesgo --campana 2025
+python consultas_demo.py eudr
+python consultas_demo.py variedades
 ```
 
-Cada entrega pertenece al cupo de un productor en una campaña. El backend suma las entregas y calcula `saldo_kg = cupo_kg - acopiado_kg` en kilos enteros. El desvío se activa solo si el saldo es menor que cero. `exceso_total_kg` suma los excesos individuales, incluso si otros productores todavía tienen saldo disponible.
+Para comprobar los resultados de los ejemplos, ejecutá python -m unittest test_consultas desde la misma carpeta.
+
+## Cómo organicé los datos
+
+<details>
+<summary>Ver los dos diagramas entidad-relación</summary>
+
+En la aplicación de acopio, cada productor tiene como máximo un cupo por campaña. Una entrega siempre corresponde a un cupo. Esto permite sumar varias entregas sin mezclar campañas.
+
+```mermaid
+erDiagram
+    PRODUCTOR ||--o{ CUPO : tiene
+    CAMPANA ||--o{ CUPO : agrupa
+    CUPO ||--o{ ENTREGA : recibe
+    PRODUCTOR {
+        int id PK
+        string codigo UK
+    }
+    CAMPANA {
+        int id PK
+        string codigo UK
+    }
+    CUPO {
+        int id PK
+        int productor_id FK
+        int campana_id FK
+        int limite_kg
+    }
+    ENTREGA {
+        int id PK
+        int cupo_id FK
+        int peso_kg
+    }
+```
+
+En el ejemplo de SQL, las auditorías corresponden al predio y las variedades a la parcela. Usé nombres cortos en el diagrama. La tabla PlanCampana guarda las auditorías.
+
+```mermaid
+erDiagram
+    PRODUCTOR ||--o{ PREDIO : tiene
+    PREDIO ||--o{ PARCELA : contiene
+    PREDIO ||--o{ PLANCAMPANA : registra
+    PARCELA ||--o{ VARIEDADPARCELA : incluye
+    PRODUCTOR {
+        int id PK
+        string numero_documento UK
+    }
+    PREDIO {
+        int id_predio PK
+        int productor_id FK
+        string departamento
+        int eudr_compliant
+    }
+    PARCELA {
+        int id_parcela PK
+        int predio_id FK
+        float hectareas
+        int altitud
+    }
+    PLANCAMPANA {
+        int id PK
+        int predio_id FK
+        int anio_campana
+        string fecha_auditoria
+        string estatus_general
+        int uso_insumos_prohibidos
+    }
+    VARIEDADPARCELA {
+        int parcela_id PK, FK
+        string nombre_variedad PK
+        float hectareas_sembradas
+    }
+```
+
+</details>
+
+## Cómo comprobé los saldos en la API
+
+Usé Django y SQLite para calcular los saldos. Probé qué pasa cuando un productor todavía tiene cupo, cuando llega justo al límite y cuando lo supera. También comprobé que las entregas de otra campaña no cambien esos resultados.
+
+Usé Codex como apoyo para implementar la demo, preparar datos ficticios y escribir pruebas. Definí los casos que quería distinguir y comprobé las cuentas con las entregas de ejemplo. Dejé esa revisión en docs/bitacora.md.
+
+La explicación con Gemini es opcional. Solo recibe cinco indicadores agregados. Si falla, la API sigue devolviendo los mismos datos por productor.
 
 ## Probar en local
+
+<details>
+<summary>Instalación, respuesta de la API y pruebas en Django</summary>
+
 
 Usá Python 3.10 a 3.14. Ejecutá estos comandos desde la raíz del repositorio en PowerShell.
 
@@ -31,7 +154,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8000
 ```
 
-En Linux o macOS usá `python3` para crear el entorno y `.venv/bin/python` para los demás comandos. En otra terminal, consultá el endpoint. En Linux o macOS usá `curl` en lugar de `curl.exe`.
+En Linux o macOS usá python3 para crear el entorno y .venv/bin/python para los demás comandos. En otra terminal, consultá el endpoint. En Linux o macOS usá curl en lugar de curl.exe.
 
 ```powershell
 curl.exe -i http://127.0.0.1:8000/api/campanas/demo-2026/acopio/
@@ -57,17 +180,17 @@ La campaña de ejemplo devuelve HTTP 200 con este JSON.
 }
 ```
 
-Con `/api/campanas/inexistente/acopio/` obtenés HTTP 404 y `{"error":"campana_inexistente"}`.
+Con /api/campanas/inexistente/acopio/ obtenés HTTP 404 y {"error":"campana_inexistente"}.
 
-## Explicación opcional
+### Explicación opcional
 
-Agregá `?explicar=1` a la petición. El modo predeterminado es `simulado` y usa el resumen para redactar una explicación sin conexión.
+Agregá ?explicar=1 a la petición. El modo predeterminado es simulado y usa el resumen para redactar una explicación sin conexión.
 
 ```powershell
 curl.exe -i "http://127.0.0.1:8000/api/campanas/demo-2026/acopio/?explicar=1"
 ```
 
-Para usar Gemini, configurá `AGROTRACE_EXPLICADOR=gemini` y una clave propia en la variable de entorno `GEMINI_API_KEY` antes de arrancar Django. `GEMINI_MODEL` permite cambiar el modelo y por defecto es `gemini-3.5-flash`. La petición al proveedor contiene una instrucción y los cinco indicadores agregados de `resumen`. [Referencia de Gemini](https://ai.google.dev/api/generate-content)
+Para usar Gemini, configurá AGROTRACE_EXPLICADOR=gemini y una clave propia en la variable de entorno GEMINI_API_KEY antes de arrancar Django. GEMINI_MODEL permite cambiar el modelo y por defecto es gemini-3.5-flash. La petición al proveedor contiene una instrucción y los cinco indicadores agregados de resumen.
 
 Si falla el proveedor, el endpoint mantiene HTTP 200 y los mismos indicadores. El campo adicional queda así.
 
@@ -75,29 +198,17 @@ Si falla el proveedor, el endpoint mantiene HTTP 200 y los mismos indicadores. E
 {"explicacion": {"modo": "gemini", "estado": "no_disponible", "texto": null}}
 ```
 
-## Verificar y diagnosticar
+### Verificar y diagnosticar
 
 ```powershell
 .\.venv\Scripts\python.exe manage.py test
 .\.venv\Scripts\python.exe manage.py test acopio.tests.AcopioTests.test_exceso_conserva_saldo_negativo_y_marca_desvio
 ```
 
-1. Contrastá el resultado de `P-003` con las dos entregas de la [carga ficticia](acopio/fixtures/acopio_demo.json). El cálculo es `500 - (300 + 325) = -125 kg`.
-2. Si la campaña de ejemplo devuelve 404, comprobá el código `demo-2026` y corré `manage.py loaddata acopio_demo` desde la raíz.
+1. Contrastá el resultado de P-003 con las dos entregas de la carga ficticia en acopio/fixtures/acopio_demo.json. El cálculo es 500 - (300 + 325) = -125 kg.
+2. Si la campaña de ejemplo devuelve 404, comprobá el código demo-2026 y corré manage.py loaddata acopio_demo desde la raíz.
 3. Si falla la explicación, revisá la terminal de Django. En modo Gemini, comprobá la configuración del modelo y de la clave. La prueba de fallo simula un tiempo de espera agotado y compara el JSON completo de indicadores con la respuesta sin explicación.
 
-El [runbook de acopio](docs/runbook-acopio.md) explica cómo reproducir la caída del proveedor y verificar la recuperación. GitHub Actions ejecuta las pruebas con Python 3.10 y 3.14 al abrir o actualizar un pull request hacia `main` y al subir cambios a esa rama.
+La guía en docs/runbook-acopio.md explica cómo reproducir la caída del proveedor y verificar la recuperación. GitHub Actions ejecuta las pruebas con Python 3.10 y 3.14 al abrir o actualizar un pull request hacia main y al subir cambios a esa rama.
 
-## Consultas de arquitectura
-
-El [esquema analítico ficticio](analytics_example.sql) cubre productores, predios, parcelas, auditorías y variedades. Es un ejemplo SQLite separado del modelo de acopio. El [simulador](ai_agent_simulator.py) elige una consulta predefinida de [`analytics_queries.sql`](analytics_queries.sql), la ejecuta sobre datos en memoria y muestra el resultado. Funciona solo con Python.
-
-```text
-python ai_agent_simulator.py
-python ai_agent_simulator.py riesgo --campana 2026
-python ai_agent_simulator.py variedades
-```
-
-- `eudr` agrupa las hectáreas de parcelas con el indicador EUDR ficticio. Devuelve 15 ha en Norte y 6 ha en Sur.
-- `riesgo` revisa la última auditoría de cada predio en el año elegido. Para 2026 marca solo Predio Demo B.
-- `variedades` usa las hectáreas asignadas a cada variedad. Por ejemplo, Caturra suma 9 ha.
+</details>
